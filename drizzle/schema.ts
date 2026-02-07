@@ -31,9 +31,11 @@ export const multiplayerSessions = mysqlTable("multiplayer_sessions", {
   sessionCode: varchar("sessionCode", { length: 8 }).notNull().unique(), // ホストが生成するコード
   hostUserId: int("hostUserId").notNull(),
   guestUserId: int("guestUserId"),
+  thirdPlayerId: int("thirdPlayerId"), // 3番目のプレイヤー
   status: mysqlEnum("status", ["waiting", "character_setup", "ready", "playing", "finished"]).default("waiting").notNull(),
   hostReady: int("hostReady").default(0).notNull(), // 0 = false, 1 = true
   guestReady: int("guestReady").default(0).notNull(),
+  thirdPlayerReady: int("thirdPlayerReady").default(0).notNull(), // 3番目のプレイヤーの準備状態
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   expiresAt: timestamp("expiresAt"), // セッション有効期限

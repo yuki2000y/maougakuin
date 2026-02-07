@@ -15,6 +15,13 @@
       "when": 1770456092800,
       "tag": "0001_foamy_snowbird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1770464486430,
+      "tag": "0002_previous_lake",
+      "breakpoints": true
     }
   ]
 }

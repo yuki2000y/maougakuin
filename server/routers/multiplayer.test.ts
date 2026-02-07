@@ -119,7 +119,7 @@ describe("multiplayer router", () => {
     });
 
     expect(hostReadyResult.success).toBe(true);
-    expect(hostReadyResult.bothReady).toBe(0); // ゲストはまだ（0 = false）
+    expect(hostReadyResult.allReady).toBe(false); // ゲストはまだ
 
     // ゲストが準備完了
     const guestReadyResult = await guestCaller.multiplayer.setReady({
@@ -128,7 +128,7 @@ describe("multiplayer router", () => {
     });
 
     expect(guestReadyResult.success).toBe(true);
-    expect(guestReadyResult.bothReady).toBe(1); // 両方準備完了（1 = true）
+    expect(guestReadyResult.allReady).toBe(true); // 両方準備完了
   });
 
   it("records story actions", async () => {

@@ -75,22 +75,32 @@ export const multiplayerRouter = router({
 
         const session = sessions[0];
 
-        if (session.guestUserId) {
-          throw new Error("Session is already full");
-        }
-
         if (session.hostUserId === ctx.user.id) {
           throw new Error("Cannot join your own session");
         }
 
-        // ゲストとして参加
-        await db
-          .update(multiplayerSessions)
-          .set({
-            guestUserId: ctx.user.id,
-            status: "character_setup",
-          })
-          .where(eq(multiplayerSessions.id, session.id));
+        // 3人までプレイ可能
+        if (!session.guestUserId) {
+          // ゲストスロットが空いている
+          await db
+            .update(multiplayerSessions)
+            .set({
+              guestUserId: ctx.user.id,
+              status: "character_setup",
+            })
+            .where(eq(multiplayerSessions.id, session.id));
+        } else if (!session.thirdPlayerId) {
+          // 3番目のプレイヤースロットが空いている
+          await db
+            .update(multiplayerSessions)
+            .set({
+              thirdPlayerId: ctx.user.id,
+              status: "character_setup",
+            })
+            .where(eq(multiplayerSessions.id, session.id));
+        } else {
+          throw new Error("Session is full (max 3 players)");
+        }
 
         return {
           success: true,
@@ -128,10 +138,11 @@ export const multiplayerRouter = router({
 
         const session = sessions[0];
 
-        // ホストまたはゲストのみアクセス可能
+        // ホスト、ゲスト、3番目のプレイヤーのみアクセス可能
         if (
           session.hostUserId !== ctx.user.id &&
-          session.guestUserId !== ctx.user.id
+          session.guestUserId !== ctx.user.id &&
+          session.thirdPlayerId !== ctx.user.id
         ) {
           throw new Error("Unauthorized");
         }
@@ -232,32 +243,46 @@ export const multiplayerRouter = router({
         const session = sessions[0];
         const isHost = session.hostUserId === ctx.user.id;
         const isGuest = session.guestUserId === ctx.user.id;
+        const isThirdPlayer = session.thirdPlayerId === ctx.user.id;
 
-        if (!isHost && !isGuest) {
+        if (!isHost && !isGuest && !isThirdPlayer) {
           throw new Error("Unauthorized");
         }
 
         const updateData: any = {};
         if (isHost) {
           updateData.hostReady = input.ready ? 1 : 0;
-        } else {
+        } else if (isGuest) {
           updateData.guestReady = input.ready ? 1 : 0;
+        } else if (isThirdPlayer) {
+          updateData.thirdPlayerReady = input.ready ? 1 : 0;
         }
 
-        // 両方が準備完了したかチェック
-        const updatedSession = await db
+        // 準備完了状態を更新
+        await db
           .update(multiplayerSessions)
           .set(updateData)
           .where(eq(multiplayerSessions.id, input.sessionId));
 
-        // 両方が準備完了したらステータスを更新
+        // 最新のセッション情報を取得
         const updatedSessions = await db
           .select()
           .from(multiplayerSessions)
           .where(eq(multiplayerSessions.id, input.sessionId));
 
         const updated = updatedSessions[0];
-        if (updated.hostReady && updated.guestReady) {
+        
+        // 参加しているプレイヤー数に応じて準備完了判定
+        let allReady = false;
+        if (updated.thirdPlayerId) {
+          // 3人プレイ
+          allReady = Boolean(updated.hostReady) && Boolean(updated.guestReady) && Boolean(updated.thirdPlayerReady);
+        } else if (updated.guestUserId) {
+          // 2人プレイ
+          allReady = Boolean(updated.hostReady) && Boolean(updated.guestReady);
+        }
+
+        if (allReady && updated.status !== "playing") {
           await db
             .update(multiplayerSessions)
             .set({ status: "playing" })
@@ -266,7 +291,7 @@ export const multiplayerRouter = router({
 
         return {
           success: true,
-          bothReady: updated.hostReady && updated.guestReady,
+          allReady: allReady,
         };
       } catch (error) {
         console.error("Failed to set ready:", error);
