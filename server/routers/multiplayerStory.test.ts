@@ -164,6 +164,6 @@ describe("multiplayerStory router", () => {
       // ストーリーが異なることを確認
       expect(result1.story).not.toBe(result2.story);
     },
-    testTimeout
+    30000 // 30秒のタイムアウト
   );
 });
