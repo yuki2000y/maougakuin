@@ -48,8 +48,8 @@ export default function Home() {
   }, [gameLoading, isInitialized]);
 
   const initializeStory = async () => {
-    const initialAction = 'ギルベア=アレストリアとして、魔王学院での新しい一日が始まる。';
-    await generateNewStory(initialAction, '魔王学院', '');
+    const initialAction = '2000年前の戦いから転生して、魔王学院の校門をくぐる。アノスを探すため。';
+    await generateNewStory(initialAction, '魔王学院・校門', '');
   };
 
   const generateNewStory = async (
@@ -203,6 +203,10 @@ export default function Home() {
                   <span className="ml-2 text-gray-300">ギルベア=アレストリア</span>
                 </div>
                 <div>
+                  <span className="text-cyan-400 font-semibold">性別:</span>
+                  <span className="ml-2 text-gray-300">女性</span>
+                </div>
+                <div>
                   <span className="text-cyan-400 font-semibold">二つ名:</span>
                   <span className="ml-2 text-gray-300">魔王の左腕</span>
                 </div>
@@ -212,7 +216,11 @@ export default function Home() {
                 </div>
                 <div>
                   <span className="text-cyan-400 font-semibold">根源:</span>
-                  <span className="ml-2 text-gray-300">創造の力</span>
+                  <span className="ml-2 text-gray-300">创造の力</span>
+                </div>
+                <div>
+                  <span className="text-cyan-400 font-semibold">状況:</span>
+                  <span className="ml-2 text-gray-300">転生したばかり</span>
                 </div>
               </div>
             </Card>
