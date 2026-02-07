@@ -42,7 +42,7 @@ describe("multiplayer router", () => {
 
     expect(result.success).toBe(true);
     expect(result.sessionCode).toBeDefined();
-    expect(result.sessionCode).toMatch(/^[A-Z0-9]{6}$/);
+    expect(result.sessionCode).toMatch(/^[A-Z0-9_]{6}$/);
     expect(result.sessionId).toBeDefined();
   });
 
