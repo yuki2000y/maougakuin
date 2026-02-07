@@ -8,6 +8,13 @@
       "when": 1770454368826,
       "tag": "0000_sudden_zeigeist",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1770456092800,
+      "tag": "0001_foamy_snowbird",
+      "breakpoints": true
     }
   ]
 }

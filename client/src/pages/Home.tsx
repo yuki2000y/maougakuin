@@ -10,12 +10,14 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Save, RotateCcw, Eye, Wand2, Loader } from 'lucide-react';
+import { Sparkles, Save, RotateCcw, Eye, Wand2, Loader, Users } from 'lucide-react';
 import { useGameState } from '@/hooks/useGameState';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
+import { useLocation } from 'wouter';
 
 export default function Home() {
+  const [, navigate] = useLocation();
   const {
     gameState,
     isLoading: gameLoading,
@@ -163,6 +165,15 @@ export default function Home() {
               <p className="text-sm md:text-base text-cyan-300 mt-1">創世の魔眼が見つめる現代</p>
             </div>
             <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/multiplayer')}
+                className="border-cyan-500/50 hover:bg-cyan-500/20"
+              >
+                <Users className="w-4 h-4 mr-1" />
+                <span className="hidden sm:inline">マルチ</span>
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
