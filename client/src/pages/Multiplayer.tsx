@@ -6,6 +6,7 @@ import { Sparkles, Users, Copy, Check, ArrowLeft } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 import { useLocation } from 'wouter';
+import { useSocket } from '@/hooks/useSocket';
 
 type Mode = 'select' | 'host' | 'join' | 'character_setup' | 'waiting';
 
@@ -360,6 +361,7 @@ function WaitingScreen({ sessionId, isHost }: { sessionId: number; isHost: boole
   const [isReady, setIsReady] = useState(false);
   const [refreshInterval, setRefreshInterval] = useState(0);
   const [, navigate] = useLocation();
+  const { on, emit } = useSocket(sessionId);
 
   const setReadyMutation = trpc.multiplayer.setReady.useMutation();
   const getSessionQuery = trpc.multiplayer.getSession.useQuery(

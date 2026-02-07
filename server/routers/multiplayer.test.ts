@@ -119,7 +119,7 @@ describe("multiplayer router", () => {
     });
 
     expect(hostReadyResult.success).toBe(true);
-    expect(hostReadyResult.allReady).toBe(false); // ゲストはまだ
+    expect(hostReadyResult.allReady).toBe(false); // ゲストはまだ準備完了していない
 
     // ゲストが準備完了
     const guestReadyResult = await guestCaller.multiplayer.setReady({
