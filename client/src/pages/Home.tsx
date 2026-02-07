@@ -1,6 +1,7 @@
 /* Design Philosophy: Neo-Gothic Cyberpunk
  * 深紫と青のグラデーションで神秘性を表現
  * ガラスモーフィズム効果とシャープなレイアウト
+ * AIによる無限ストーリー生成
  */
 
 import { useState, useEffect } from 'react';
@@ -9,64 +10,112 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Save, RotateCcw, Eye, Wand2 } from 'lucide-react';
+import { Sparkles, Save, RotateCcw, Eye, Wand2, Loader } from 'lucide-react';
 import { useGameState } from '@/hooks/useGameState';
-import { scenes } from '@/data/scenes';
+import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 
 export default function Home() {
   const {
     gameState,
-    isLoading,
+    isLoading: gameLoading,
     saveGame,
     resetGame,
-    goToScene,
-    setFlag,
-    addToHistory
+    updateGameState,
+    addToHistory,
   } = useGameState();
 
   const [customAction, setCustomAction] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [storyText, setStoryText] = useState('');
+  const [choices, setChoices] = useState<Array<{ text: string; description: string }>>([]);
+  const [location, setLocation] = useState('魔王学院');
+  const [storyHistory, setStoryHistory] = useState<string[]>([]);
+  const [isInitialized, setIsInitialized] = useState(false);
 
-  const currentScene = scenes[gameState.currentScene];
+  // tRPCミューテーション
+  const generateStoryMutation = trpc.story.generateStory.useMutation();
+  const generateChoicesMutation = trpc.story.generateChoices.useMutation();
+
   const magicPercentage = (gameState.magicPower / gameState.maxMagicPower) * 100;
+  const isGenerating = generateStoryMutation.isPending || generateChoicesMutation.isPending;
 
+  // 初期化：最初のストーリーを生成
   useEffect(() => {
-    // Apply scene flags
-    if (currentScene?.flags) {
-      Object.entries(currentScene.flags).forEach(([flag, value]) => {
-        setFlag(flag, value);
-      });
+    if (!isInitialized && !gameLoading) {
+      initializeStory();
+      setIsInitialized(true);
     }
-  }, [gameState.currentScene, currentScene, setFlag]);
+  }, [gameLoading, isInitialized]);
 
-  const handleChoice = (next: string, magicCost: number = 0, location?: string) => {
-    if (magicCost > gameState.magicPower) {
-      toast.error('魔力が足りません！');
-      return;
-    }
-    
-    goToScene(next, magicCost, location);
-    
-    // Scroll to top
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const initializeStory = async () => {
+    const initialAction = 'ギルベア=アレストリアとして、魔王学院での新しい一日が始まる。';
+    await generateNewStory(initialAction, '魔王学院', '');
   };
 
-  const handleCustomAction = () => {
+  const generateNewStory = async (
+    action: string,
+    currentLocation: string,
+    context: string
+  ) => {
+    try {
+      const result = await generateStoryMutation.mutateAsync({
+        userAction: action,
+        currentLocation,
+        storyContext: context,
+      });
+
+      if (result.success) {
+        setStoryText(result.story);
+        setLocation(result.location);
+        setChoices(result.choices || []);
+        setStoryHistory([...storyHistory, result.story]);
+        addToHistory(action, result.story);
+
+        // 魔力を消費
+        if (result.magicCostHint && result.magicCostHint > 0) {
+          updateGameState({
+            magicPower: Math.max(0, gameState.magicPower - result.magicCostHint),
+          });
+        }
+
+        toast.success('ストーリーを生成しました');
+      } else {
+        toast.error(result.error || 'ストーリー生成に失敗しました');
+      }
+    } catch (error) {
+      console.error('Story generation error:', error);
+      toast.error('ストーリー生成中にエラーが発生しました');
+    }
+  };
+
+  const handleCustomAction = async () => {
     if (!customAction.trim()) {
       toast.error('行動を入力してください');
       return;
     }
 
-    setIsProcessing(true);
-    
-    // Simulate processing
-    setTimeout(() => {
-      addToHistory(customAction, 'カスタム行動が実行されました');
-      toast.success('行動を実行しました');
-      setCustomAction('');
-      setIsProcessing(false);
-    }, 1000);
+    if (gameState.magicPower < 50) {
+      toast.error('魔力が不足しています');
+      return;
+    }
+
+    const action = customAction;
+    setCustomAction('');
+
+    // 最後のストーリーのコンテキストを取得
+    const context = storyHistory.slice(-2).join('\n');
+
+    await generateNewStory(action, location, context);
+  };
+
+  const handleChoice = async (choiceText: string) => {
+    if (gameState.magicPower < 50) {
+      toast.error('魔力が不足しています');
+      return;
+    }
+
+    const context = storyHistory.slice(-2).join('\n');
+    await generateNewStory(choiceText, location, context);
   };
 
   const handleSave = () => {
@@ -81,11 +130,16 @@ export default function Home() {
   const handleReset = () => {
     if (confirm('本当にゲームをリセットしますか？')) {
       resetGame();
+      setStoryText('');
+      setChoices([]);
+      setStoryHistory([]);
+      setCustomAction('');
+      setIsInitialized(false);
       toast.success('ゲームをリセットしました');
     }
   };
 
-  if (isLoading) {
+  if (gameLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-4">
@@ -97,7 +151,7 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950">
       {/* Header */}
       <header className="glass-panel border-b border-purple-500/30 sticky top-0 z-50">
         <div className="container py-4">
@@ -142,7 +196,7 @@ export default function Home() {
                 <Eye className="w-5 h-5" />
                 <span>キャラクター情報</span>
               </div>
-              
+
               <div className="space-y-2 text-sm">
                 <div>
                   <span className="text-cyan-400 font-semibold">名前:</span>
@@ -169,7 +223,7 @@ export default function Home() {
                 <Wand2 className="w-5 h-5" />
                 <span>ステータス</span>
               </div>
-              
+
               <div className="space-y-3">
                 <div>
                   <div className="flex justify-between text-sm mb-1">
@@ -178,147 +232,123 @@ export default function Home() {
                       {gameState.magicPower} / {gameState.maxMagicPower}
                     </span>
                   </div>
-                  <Progress 
-                    value={magicPercentage} 
+                  <Progress
+                    value={magicPercentage}
                     className="h-2 bg-purple-900/50"
                   />
                 </div>
 
                 <div>
                   <div className="text-sm mb-1">
-                    <span className="text-cyan-400">章:</span>
-                    <span className="ml-2 text-gray-300">第{gameState.chapter}章</span>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-sm mb-1">
                     <span className="text-cyan-400">場所:</span>
-                    <span className="ml-2 text-gray-300">{gameState.location}</span>
+                    <span className="ml-2 text-gray-300">{location}</span>
                   </div>
                 </div>
               </div>
             </Card>
 
-            {/* Inventory */}
+            {/* Story Progress */}
             <Card className="glass-panel p-4 space-y-4">
               <div className="text-purple-300 font-semibold border-b border-purple-500/30 pb-2">
-                所持品
+                ストーリー進行
               </div>
-              
-              <ScrollArea className="h-32">
-                <div className="space-y-2">
-                  {gameState.inventory.map((item, index) => (
-                    <div 
-                      key={index}
-                      className="text-sm bg-purple-900/20 p-2 rounded border border-purple-500/20"
-                    >
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
-            </Card>
 
-            {/* Relationships */}
-            <Card className="glass-panel p-4 space-y-4">
-              <div className="text-purple-300 font-semibold border-b border-purple-500/30 pb-2">
-                関係性
-              </div>
-              
-              <div className="space-y-3">
-                {Object.entries(gameState.relationships).map(([key, value]) => (
-                  <div key={key}>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span className="text-cyan-400 capitalize">{key}</span>
-                      <span className="text-gray-300">{value}</span>
-                    </div>
-                    <Progress 
-                      value={value} 
-                      className="h-1.5 bg-purple-900/50"
-                    />
-                  </div>
-                ))}
+              <div className="text-sm space-y-2">
+                <div>
+                  <span className="text-cyan-400">シーン数:</span>
+                  <span className="ml-2 text-gray-300">{storyHistory.length}</span>
+                </div>
+                <div>
+                  <span className="text-cyan-400">状態:</span>
+                  <span className="ml-2 text-gray-300">
+                    {isGenerating ? (
+                      <span className="flex items-center gap-1">
+                        <Loader className="w-3 h-3 animate-spin" />
+                        生成中...
+                      </span>
+                    ) : (
+                      'アイドル'
+                    )}
+                  </span>
+                </div>
               </div>
             </Card>
           </aside>
 
           {/* Story Panel */}
           <main className="space-y-6">
-            <Card className="glass-panel p-6 md:p-8 min-h-[500px]">
-              {currentScene?.chapterTitle && (
-                <div className="text-center mb-8">
-                  <h2 className="text-2xl md:text-3xl font-bold text-amber-400 magic-pulse">
-                    {currentScene.chapterTitle}
-                  </h2>
-                </div>
-              )}
-
-              <div 
-                className="prose prose-invert max-w-none fade-in"
-                dangerouslySetInnerHTML={{ __html: currentScene?.text || '' }}
-              />
+            <Card className="glass-panel p-6 md:p-8 min-h-[500px] flex flex-col">
+              {/* Story Text */}
+              <div className="flex-1 mb-6">
+                {storyText ? (
+                  <div className="prose prose-invert max-w-none fade-in whitespace-pre-wrap text-gray-200 leading-relaxed">
+                    {storyText}
+                  </div>
+                ) : (
+                  <div className="text-center text-gray-400 py-12">
+                    <Sparkles className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>ストーリーを読み込み中...</p>
+                  </div>
+                )}
+              </div>
 
               {/* Choices */}
-              {currentScene?.choices && currentScene.choices.length > 0 && (
-                <div className="mt-8 space-y-4">
-                  {currentScene.choices.map((choice, index) => (
+              {choices.length > 0 && !isGenerating && (
+                <div className="space-y-3 mb-6">
+                  <p className="text-sm text-purple-300 font-semibold">次のアクション:</p>
+                  {choices.map((choice, index) => (
                     <Button
                       key={index}
-                      onClick={() => handleChoice(choice.next, choice.magicCost, choice.location)}
-                      disabled={!!(choice.magicCost && choice.magicCost > gameState.magicPower)}
-                      className="w-full justify-start text-left h-auto py-4 px-6 bg-gradient-to-r from-purple-900/80 to-purple-800/80 hover:from-purple-800 hover:to-purple-700 border border-cyan-500/30 hover:border-cyan-400/50 transition-all duration-300 hover:translate-x-2 hover:shadow-lg hover:shadow-purple-500/50"
+                      onClick={() => handleChoice(choice.text)}
+                      disabled={isGenerating || gameState.magicPower < 50}
+                      className="w-full justify-start text-left h-auto py-3 px-4 bg-gradient-to-r from-purple-900/80 to-purple-800/80 hover:from-purple-800 hover:to-purple-700 border border-cyan-500/30 hover:border-cyan-400/50 transition-all duration-300 hover:translate-x-2 hover:shadow-lg hover:shadow-purple-500/50"
                     >
-                      <span className="flex-1">{choice.text}</span>
-                      {choice.magicCost && (
-                        <span className="ml-4 text-cyan-400 text-sm">
-                          魔力 -{choice.magicCost}
-                        </span>
-                      )}
+                      <div className="flex-1">
+                        <div className="font-semibold text-cyan-300">{choice.text}</div>
+                        <div className="text-xs text-gray-400 mt-1">{choice.description}</div>
+                      </div>
                     </Button>
                   ))}
                 </div>
               )}
 
               {/* Custom Action Input */}
-              {gameState.currentScene === 'custom' && (
-                <div className="mt-8 space-y-4 p-6 bg-purple-900/30 border border-purple-500/30 rounded-lg">
-                  <label className="block text-purple-300 font-semibold">
-                    次の行動を入力:
-                  </label>
-                  <Textarea
-                    value={customAction}
-                    onChange={(e) => setCustomAction(e.target.value)}
-                    placeholder="次の行動を記述してください...
+              <div className="space-y-4 p-6 bg-purple-900/30 border border-purple-500/30 rounded-lg">
+                <label className="block text-purple-300 font-semibold">
+                  カスタム行動を入力:
+                </label>
+                <Textarea
+                  value={customAction}
+                  onChange={(e) => setCustomAction(e.target.value)}
+                  placeholder="次の行動を記述してください...
 
 例:
 - 創世の魔眼で周囲を完全に解析する
 - 創万杖ヴァルナガで武器を創造する
-- 魔王学院へ空間転移する
-- 守衛の記憶を読み取る
-- アノス様を探す"
-                    className="min-h-[150px] bg-purple-950/50 border-cyan-500/30 focus:border-cyan-400 text-gray-200 resize-none"
-                    disabled={isProcessing}
-                  />
-                  <Button
-                    onClick={handleCustomAction}
-                    disabled={isProcessing || !customAction.trim()}
-                    className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold"
-                  >
-                    {isProcessing ? (
-                      <>
-                        <Sparkles className="w-4 h-4 mr-2 animate-spin" />
-                        実行中...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4 mr-2" />
-                        実行
-                      </>
-                    )}
-                  </Button>
-                </div>
-              )}
+- アノス様を探す
+- 守衛に話しかける
+- 学園内を探索する"
+                  className="min-h-[120px] bg-purple-950/50 border-cyan-500/30 focus:border-cyan-400 text-gray-200 resize-none"
+                  disabled={isGenerating}
+                />
+                <Button
+                  onClick={handleCustomAction}
+                  disabled={isGenerating || !customAction.trim() || gameState.magicPower < 50}
+                  className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2 animate-spin" />
+                      実行中...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      実行
+                    </>
+                  )}
+                </Button>
+              </div>
             </Card>
           </main>
         </div>
