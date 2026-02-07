@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Sparkles, Users, Copy, Check } from 'lucide-react';
+import { Sparkles, Users, Copy, Check, ArrowLeft } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 import { useLocation } from 'wouter';
@@ -15,6 +15,7 @@ export default function Multiplayer() {
   const [inputCode, setInputCode] = useState('');
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [isHost, setIsHost] = useState(false);
   const [, navigate] = useLocation();
 
   // tRPCミューテーション
@@ -27,7 +28,8 @@ export default function Multiplayer() {
       if (result.success) {
         setSessionCode(result.sessionCode);
         setSessionId(result.sessionId);
-        setMode('host');
+        setIsHost(true);
+        setMode('character_setup');
         toast.success('セッションを作成しました');
       }
     } catch (error) {
@@ -48,6 +50,8 @@ export default function Multiplayer() {
       });
       if (result.success) {
         setSessionId(result.sessionId);
+        setSessionCode(inputCode.toUpperCase());
+        setIsHost(false);
         setMode('character_setup');
         toast.success('セッションに参加しました');
       }
@@ -62,12 +66,6 @@ export default function Multiplayer() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
     toast.success('コードをコピーしました');
-  };
-
-  const handleProceedToCharacterSetup = () => {
-    if (sessionId) {
-      setMode('character_setup');
-    }
   };
 
   if (mode === 'select') {
@@ -108,60 +106,6 @@ export default function Multiplayer() {
               シングルプレイに戻る
             </Button>
           </div>
-        </Card>
-      </div>
-    );
-  }
-
-  if (mode === 'host') {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950 flex items-center justify-center p-4">
-        <Card className="glass-panel p-8 max-w-md w-full space-y-6">
-          <div className="text-center space-y-2">
-            <h1 className="text-2xl font-bold text-purple-300">ホスト待機中</h1>
-            <p className="text-sm text-gray-400">以下のコードを友達に教えてください</p>
-          </div>
-
-          <div className="bg-purple-900/30 border border-cyan-500/30 rounded-lg p-6 text-center space-y-4">
-            <p className="text-sm text-gray-400">セッションコード</p>
-            <p className="text-4xl font-bold text-cyan-300 tracking-widest">
-              {sessionCode}
-            </p>
-            <Button
-              onClick={copyToClipboard}
-              size="sm"
-              className="w-full bg-cyan-600 hover:bg-cyan-500"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4 mr-2" />
-                  コピーしました
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4 mr-2" />
-                  コードをコピー
-                </>
-              )}
-            </Button>
-          </div>
-
-          <div className="text-center text-sm text-gray-400">
-            <p>友達がコードを入力して参加するのを待機中...</p>
-            <div className="mt-4 flex justify-center gap-1">
-              <div className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></div>
-              <div className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-              <div className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-            </div>
-          </div>
-
-          <Button
-            onClick={() => navigate('/')}
-            variant="outline"
-            className="w-full border-gray-500/50 hover:bg-gray-500/20 text-gray-300"
-          >
-            キャンセル
-          </Button>
         </Card>
       </div>
     );
@@ -214,12 +158,22 @@ export default function Multiplayer() {
 
   if (mode === 'character_setup' && sessionId) {
     return (
-      <CharacterSetup sessionId={sessionId} onComplete={() => setMode('waiting')} />
+      <CharacterSetup
+        sessionId={sessionId}
+        isHost={isHost}
+        sessionCode={sessionCode}
+        onComplete={() => setMode('waiting')}
+        onCancel={() => {
+          setMode('select');
+          setSessionId(null);
+          setSessionCode('');
+        }}
+      />
     );
   }
 
   if (mode === 'waiting' && sessionId) {
-    return <WaitingScreen sessionId={sessionId} />;
+    return <WaitingScreen sessionId={sessionId} isHost={isHost} />;
   }
 
   return null;
@@ -227,16 +181,23 @@ export default function Multiplayer() {
 
 function CharacterSetup({
   sessionId,
+  isHost,
+  sessionCode,
   onComplete,
+  onCancel,
 }: {
   sessionId: number;
+  isHost: boolean;
+  sessionCode: string;
   onComplete: () => void;
+  onCancel: () => void;
 }) {
   const [characterName, setCharacterName] = useState('');
   const [characterRace, setCharacterRace] = useState('');
   const [characterOrigin, setCharacterOrigin] = useState('');
   const [initialLocation, setInitialLocation] = useState('');
   const [initialSituation, setInitialSituation] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const saveCharacterMutation = trpc.multiplayer.saveCharacter.useMutation();
 
@@ -247,7 +208,7 @@ function CharacterSetup({
     }
 
     try {
-      await saveCharacterMutation.mutateAsync({
+      const result = await saveCharacterMutation.mutateAsync({
         sessionId,
         characterName,
         characterRace,
@@ -255,29 +216,71 @@ function CharacterSetup({
         initialLocation,
         initialSituation,
       });
-      toast.success('キャラクターを設定しました');
-      onComplete();
+      if (result.success) {
+        toast.success('キャラクターを設定しました');
+        onComplete();
+      }
     } catch (error) {
       console.error('Failed to save character:', error);
       toast.error('キャラクター設定に失敗しました');
     }
   };
 
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(sessionCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast.success('コードをコピーしました');
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950 p-4">
       <div className="max-w-2xl mx-auto">
         <Card className="glass-panel p-8 space-y-6">
-          <div className="text-center space-y-2">
-            <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400">
-              キャラクター設定
-            </h1>
-            <p className="text-cyan-300">あなたのキャラクターを設定してください</p>
+          <div className="flex items-center justify-between">
+            <div className="text-center flex-1">
+              <h1 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400">
+                キャラクター設定
+              </h1>
+              <p className="text-cyan-300 mt-1">あなたのキャラクターを設定してください</p>
+            </div>
+            <Button
+              onClick={onCancel}
+              variant="outline"
+              size="sm"
+              className="border-gray-500/50 hover:bg-gray-500/20 text-gray-300"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
           </div>
+
+          {isHost && (
+            <div className="bg-purple-900/30 border border-cyan-500/30 rounded-lg p-4 space-y-2">
+              <p className="text-sm text-gray-400">セッションコード</p>
+              <div className="flex items-center gap-2">
+                <p className="text-2xl font-bold text-cyan-300 tracking-widest flex-1">
+                  {sessionCode}
+                </p>
+                <Button
+                  onClick={copyToClipboard}
+                  size="sm"
+                  className="bg-cyan-600 hover:bg-cyan-500"
+                >
+                  {copied ? (
+                    <Check className="w-4 h-4" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-gray-500">友達にこのコードを教えてください</p>
+            </div>
+          )}
 
           <div className="space-y-4">
             <div>
               <label className="block text-sm text-cyan-300 font-semibold mb-2">
-                キャラクター名
+                キャラクター名 *
               </label>
               <Input
                 type="text"
@@ -290,7 +293,7 @@ function CharacterSetup({
 
             <div>
               <label className="block text-sm text-cyan-300 font-semibold mb-2">
-                種族
+                種族 *
               </label>
               <Input
                 type="text"
@@ -303,7 +306,7 @@ function CharacterSetup({
 
             <div>
               <label className="block text-sm text-cyan-300 font-semibold mb-2">
-                根源
+                根源 *
               </label>
               <Input
                 type="text"
@@ -316,7 +319,7 @@ function CharacterSetup({
 
             <div>
               <label className="block text-sm text-cyan-300 font-semibold mb-2">
-                初期位置
+                初期位置 *
               </label>
               <Input
                 type="text"
@@ -353,10 +356,32 @@ function CharacterSetup({
   );
 }
 
-function WaitingScreen({ sessionId }: { sessionId: number }) {
+function WaitingScreen({ sessionId, isHost }: { sessionId: number; isHost: boolean }) {
   const [isReady, setIsReady] = useState(false);
+  const [refreshInterval, setRefreshInterval] = useState(0);
+  const [, navigate] = useLocation();
+
   const setReadyMutation = trpc.multiplayer.setReady.useMutation();
-  const getSessionQuery = trpc.multiplayer.getSession.useQuery({ sessionId });
+  const getSessionQuery = trpc.multiplayer.getSession.useQuery(
+    { sessionId },
+    {
+      refetchInterval: 2000, // 2秒ごとに更新
+    }
+  );
+
+  useEffect(() => {
+    // 両プレイヤーが準備完了したかチェック
+    if (getSessionQuery.data?.session) {
+      const session = getSessionQuery.data.session;
+      if (session.hostReady && session.guestReady && session.status === 'playing') {
+        toast.success('ゲーム開始！');
+        // ゲーム画面に遷移
+        setTimeout(() => {
+          navigate(`/multiplayer-game/${sessionId}`);
+        }, 1000);
+      }
+    }
+  }, [getSessionQuery.data, sessionId, navigate]);
 
   const handleSetReady = async () => {
     try {
@@ -364,9 +389,9 @@ function WaitingScreen({ sessionId }: { sessionId: number }) {
         sessionId,
         ready: !isReady,
       });
-      setIsReady(!isReady);
-      if (result.bothReady) {
-        toast.success('両プレイヤーが準備完了しました！');
+      if (result.success) {
+        setIsReady(!isReady);
+        toast.success(isReady ? '準備をキャンセルしました' : '準備完了しました');
       }
     } catch (error) {
       console.error('Failed to set ready:', error);
@@ -388,6 +413,16 @@ function WaitingScreen({ sessionId }: { sessionId: number }) {
             <p className="text-cyan-300">両プレイヤーが準備完了したらストーリーが始まります</p>
           </div>
 
+          {isHost && session && (
+            <div className="bg-purple-900/30 border border-cyan-500/30 rounded-lg p-4">
+              <p className="text-sm text-gray-400 mb-2">セッションコード</p>
+              <p className="text-2xl font-bold text-cyan-300 tracking-widest">{session.sessionCode}</p>
+              <p className="text-xs text-gray-500 mt-2">
+                {session.guestUserId ? '✓ ゲストが参加しました' : '○ ゲストの参加を待機中...'}
+              </p>
+            </div>
+          )}
+
           <div className="grid md:grid-cols-2 gap-6">
             {characters.map((char) => (
               <Card key={char.id} className="glass-panel p-6 space-y-3">
@@ -405,6 +440,12 @@ function WaitingScreen({ sessionId }: { sessionId: number }) {
                     <span className="text-purple-300">位置:</span>
                     <span className="ml-2 text-gray-300">{char.initialLocation}</span>
                   </div>
+                  {char.initialSituation && (
+                    <div>
+                      <span className="text-purple-300">状況:</span>
+                      <span className="ml-2 text-gray-300">{char.initialSituation}</span>
+                    </div>
+                  )}
                 </div>
               </Card>
             ))}
@@ -412,22 +453,50 @@ function WaitingScreen({ sessionId }: { sessionId: number }) {
 
           <Button
             onClick={handleSetReady}
-            disabled={setReadyMutation.isPending}
+            disabled={setReadyMutation.isPending || !session?.guestUserId}
             className={`w-full h-12 font-bold text-white ${
               isReady
                 ? 'bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600'
                 : 'bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-500 hover:to-purple-600'
             }`}
           >
-            {isReady ? '準備完了済み' : '準備完了'}
+            {setReadyMutation.isPending
+              ? '更新中...'
+              : isReady
+              ? '準備完了済み'
+              : '準備完了'}
           </Button>
 
           {session && (
-            <div className="text-center text-sm text-gray-400">
-              <p>ホスト準備: {session.hostReady ? '✓' : '待機中'}</p>
-              <p>ゲスト準備: {session.guestReady ? '✓' : '待機中'}</p>
+            <div className="text-center text-sm text-gray-400 space-y-1">
+              <p>
+                {isHost ? 'あなた' : 'ホスト'}の準備:{' '}
+                {session.hostReady ? (
+                  <span className="text-green-400">✓ 完了</span>
+                ) : (
+                  <span className="text-gray-500">○ 待機中</span>
+                )}
+              </p>
+              <p>
+                {isHost ? 'ゲスト' : 'あなた'}の準備:{' '}
+                {session.guestReady ? (
+                  <span className="text-green-400">✓ 完了</span>
+                ) : (
+                  <span className="text-gray-500">
+                    {session.guestUserId ? '○ 待機中' : '○ 参加待機中'}
+                  </span>
+                )}
+              </p>
             </div>
           )}
+
+          <Button
+            onClick={() => navigate('/')}
+            variant="outline"
+            className="w-full border-gray-500/50 hover:bg-gray-500/20 text-gray-300"
+          >
+            キャンセル
+          </Button>
         </Card>
       </div>
     </div>
