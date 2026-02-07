@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
-import { invokeLLM } from "../_core/llm";
+import { invokeOllama, parseJsonResponse } from "../_core/ollama";
 import { getDb } from "../db";
 import { multiplayerCharacters } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -85,55 +85,20 @@ ${player2Char.characterName}: ${input.player2Action}
 
 これらのアクションが同時に起こる場面を描いてください。`;
 
-        // LLMを呼び出し
-        const response = await invokeLLM({
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "multiplayer_story",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  story: { type: "string" },
-                  location: { type: "string" },
-                  choices: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        text: { type: "string" },
-                        description: { type: "string" },
-                      },
-                      required: ["text", "description"],
-                    },
-                  },
-                  magicCostHint: { type: "number" },
-                },
-                required: ["story", "location", "choices", "magicCostHint"],
-                additionalProperties: false,
-              },
-            },
-          },
-        });
+        // Ollamaを呼び出し
+        const content = await invokeOllama([
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ]);
 
-        const content = response.choices[0]?.message.content;
-        if (!content || typeof content !== "string") {
-          throw new Error("No response from LLM");
-        }
-
-        const parsedResponse = JSON.parse(content);
+        const parsedResponse = parseJsonResponse(content);
 
         return {
           success: true,
-          story: parsedResponse.story,
-          location: parsedResponse.location,
-          choices: parsedResponse.choices,
-          magicCostHint: parsedResponse.magicCostHint,
+          story: (parsedResponse.story as string) || content,
+          location: (parsedResponse.location as string) || input.currentLocation,
+          choices: (parsedResponse.choices as Array<{text: string; description: string}>) || [],
+          magicCostHint: (parsedResponse.magicCostHint as number) || 50,
         };
       } catch (error) {
         console.error("Failed to generate multiplayer story:", error);
@@ -190,54 +155,19 @@ ${player2Char.characterName}: ${input.player2Action}
         const userPrompt = `2人のプレイヤーが魔王学院で初めて出会う場面を描いてください。
 場所: ${player1Char.initialLocation}`;
 
-        const response = await invokeLLM({
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "multiplayer_story",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  story: { type: "string" },
-                  location: { type: "string" },
-                  choices: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        text: { type: "string" },
-                        description: { type: "string" },
-                      },
-                      required: ["text", "description"],
-                    },
-                  },
-                  magicCostHint: { type: "number" },
-                },
-                required: ["story", "location", "choices", "magicCostHint"],
-                additionalProperties: false,
-              },
-            },
-          },
-        });
+        const content = await invokeOllama([
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ]);
 
-        const content = response.choices[0]?.message.content;
-        if (!content || typeof content !== "string") {
-          throw new Error("No response from LLM");
-        }
-
-        const parsedResponse = JSON.parse(content);
+        const parsedResponse = parseJsonResponse(content);
 
         return {
           success: true,
-          story: parsedResponse.story,
-          location: parsedResponse.location,
-          choices: parsedResponse.choices,
-          magicCostHint: parsedResponse.magicCostHint,
+          story: (parsedResponse.story as string) || content,
+          location: (parsedResponse.location as string) || player1Char.initialLocation,
+          choices: (parsedResponse.choices as Array<{text: string; description: string}>) || [],
+          magicCostHint: (parsedResponse.magicCostHint as number) || 50,
         };
       } catch (error) {
         console.error("Failed to generate initial multiplayer story:", error);

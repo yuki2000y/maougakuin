@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc";
-import { invokeLLM } from "../_core/llm";
+import { invokeOllama, parseJsonResponse } from "../_core/ollama";
 
 const SYSTEM_PROMPT = `あなたは「魔王学院の不適合者」の世界観を完全に理解したストーリーテラーです。
 
@@ -69,61 +69,26 @@ ${input.userAction}
 ストーリー本文の後、JSON形式で選択肢と情報を返してください。`;
 
       try {
-        const response = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content: SYSTEM_PROMPT,
-            },
-            {
-              role: "user",
-              content: userMessage,
-            },
-          ],
-        });
-
-        const rawContent = response.choices[0]?.message.content || "";
-        const content = typeof rawContent === "string" ? rawContent : "";
+        const content = await invokeOllama([
+          {
+            role: "system",
+            content: SYSTEM_PROMPT,
+          },
+          {
+            role: "user",
+            content: userMessage,
+          },
+        ]);
 
         // JSONを抽出
-        const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-        let parsedResponse;
-
-        if (jsonMatch) {
-          try {
-            parsedResponse = JSON.parse(jsonMatch[1]);
-          } catch {
-            // JSONパースに失敗した場合、テキストを分割して処理
-            const parts = content.split("```json");
-            parsedResponse = {
-              story: parts[0]?.trim() || content,
-              choices: [
-                { text: "続ける", description: "ストーリーを続ける" },
-                { text: "別の行動をする", description: "別の選択肢を試す" },
-              ],
-              location: input.currentLocation || "魔王学院",
-              magicCostHint: 100,
-            };
-          }
-        } else {
-          // JSONが見つからない場合
-          parsedResponse = {
-            story: content,
-            choices: [
-              { text: "続ける", description: "ストーリーを続ける" },
-              { text: "別の行動をする", description: "別の選択肢を試す" },
-            ],
-            location: input.currentLocation || "魔王学院",
-            magicCostHint: 100,
-          };
-        }
+        const parsedResponse = parseJsonResponse(content);
 
         return {
           success: true,
-          story: parsedResponse.story || content,
-          choices: parsedResponse.choices || [],
-          location: parsedResponse.location || input.currentLocation || "魔王学院",
-          magicCostHint: parsedResponse.magicCostHint || 100,
+          story: (parsedResponse.story as string) || content,
+          choices: (parsedResponse.choices as Array<{text: string; description: string}>) || [],
+          location: (parsedResponse.location as string) || input.currentLocation || "魔王学院",
+          magicCostHint: (parsedResponse.magicCostHint as number) || 100,
         };
       } catch (error) {
         console.error("[Story Generation Error]", error);
@@ -166,35 +131,19 @@ JSON形式で以下を返してください：
 \`\`\``;
 
       try {
-        const response = await invokeLLM({
-          messages: [
-            {
-              role: "system",
-              content: SYSTEM_PROMPT,
-            },
-            {
-              role: "user",
-              content: userMessage,
-            },
-          ],
-        });
+        const content = await invokeOllama([
+          {
+            role: "system",
+            content: SYSTEM_PROMPT,
+          },
+          {
+            role: "user",
+            content: userMessage,
+          },
+        ]);
 
-        const rawContent = response.choices[0]?.message.content || "";
-        const content = typeof rawContent === "string" ? rawContent : "";
-        const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-
-        let choices = [];
-        if (jsonMatch) {
-          try {
-            const parsed = JSON.parse(jsonMatch[1]);
-            choices = parsed.choices || [];
-          } catch {
-            choices = [
-              { text: "続ける", description: "ストーリーを続ける" },
-              { text: "別の行動をする", description: "別の選択肢を試す" },
-            ];
-          }
-        }
+        const parsed = parseJsonResponse(content);
+        const choices = (parsed.choices as Array<{text: string; description: string}>) || [];
 
         return {
           success: true,
