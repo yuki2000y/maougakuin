@@ -101,6 +101,24 @@ export default function MultiplayerGame({
     return unsubscribe;
   }, [on, userId]);
 
+  // セッション情報を取得
+  useEffect(() => {
+    const getSession = async () => {
+      try {
+        const session = await trpc.multiplayer.getSession.useQuery({ sessionId });
+        if (session.data) {
+          const otherPlayerExists = !!(session.data.session.guestUserId && session.data.session.guestUserId !== userId) ||
+                                   !!(session.data.session.thirdPlayerId && session.data.session.thirdPlayerId !== userId);
+          setOtherPlayerReady(otherPlayerExists);
+        }
+      } catch (error) {
+        console.error('Failed to get session:', error);
+      }
+    };
+
+    getSession();
+  }, [sessionId, userId]);
+
   // アクション実行
   const handleExecuteAction = async () => {
     if (!player1Action && !player2Action) {
@@ -147,10 +165,6 @@ export default function MultiplayerGame({
   };
 
   const handleStartGame = () => {
-    if (!otherPlayerReady) {
-      toast.error('他のプレイヤーの参加を待ってください');
-      return;
-    }
     setGameStarted(true);
     toast.success('ゲームを開始しました');
   };
@@ -194,7 +208,6 @@ export default function MultiplayerGame({
 
               <Button
                 onClick={handleStartGame}
-                disabled={!otherPlayerReady}
                 className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold py-6"
               >
                 <Sparkles className="w-4 h-4 mr-2" />
