@@ -453,7 +453,7 @@ function WaitingScreen({ sessionId, isHost }: { sessionId: number; isHost: boole
 
           <Button
             onClick={handleSetReady}
-            disabled={setReadyMutation.isPending || !session?.guestUserId}
+            disabled={setReadyMutation.isPending}
             className={`w-full h-12 font-bold text-white ${
               isReady
                 ? 'bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600'
