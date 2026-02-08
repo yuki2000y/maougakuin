@@ -74,3 +74,52 @@ export const multiplayerStoryHistory = mysqlTable("multiplayer_story_history", {
 
 export type MultiplayerStoryHistory = typeof multiplayerStoryHistory.$inferSelect;
 export type InsertMultiplayerStoryHistory = typeof multiplayerStoryHistory.$inferInsert;
+// 称号マスターテーブル
+export const titles = mysqlTable("titles", {
+  id: int("id").autoincrement().primaryKey(),
+  titleId: varchar("titleId", { length: 64 }).notNull().unique(), // 称号の一意識別子
+  titleName: varchar("titleName", { length: 100 }).notNull(), // 表示名
+  description: text("description"), // 説明
+  icon: varchar("icon", { length: 255 }), // アイコンURL
+  rarity: mysqlEnum("rarity", ["common", "uncommon", "rare", "epic", "legendary"]).default("common").notNull(), // レアリティ
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Title = typeof titles.$inferSelect;
+export type InsertTitle = typeof titles.$inferInsert;
+
+// ユーザーが獲得した称号
+export const userTitles = mysqlTable("user_titles", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  titleId: varchar("titleId", { length: 64 }).notNull(),
+  equippedTitle: varchar("equippedTitle", { length: 64 }), // 現在装備している称号
+  acquiredAt: timestamp("acquiredAt").defaultNow().notNull(),
+});
+
+export type UserTitle = typeof userTitles.$inferSelect;
+export type InsertUserTitle = typeof userTitles.$inferInsert;
+
+// シングルプレイゲーム状態
+export const singleplayerGameState = mysqlTable("singleplayer_game_state", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  characterName: varchar("characterName", { length: 100 }).notNull(),
+  characterRace: varchar("characterRace", { length: 100 }).notNull(),
+  characterOrigin: varchar("characterOrigin", { length: 100 }).notNull(),
+  initialLocation: varchar("initialLocation", { length: 100 }).notNull(),
+  initialSituation: text("initialSituation"),
+  currentScene: int("currentScene").default(0).notNull(),
+  magicPower: int("magicPower").default(10000).notNull(),
+  maxMagicPower: int("maxMagicPower").default(10000).notNull(),
+  location: varchar("location", { length: 100 }).default("魔王学院").notNull(),
+  chapter: int("chapter").default(1).notNull(),
+  inventory: text("inventory"), // JSON配列として保存
+  relationships: text("relationships"), // JSON オブジェクトとして保存
+  flags: text("flags"), // JSON オブジェクトとして保存
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type SingleplayerGameState = typeof singleplayerGameState.$inferSelect;
+export type InsertSingleplayerGameState = typeof singleplayerGameState.$inferInsert;

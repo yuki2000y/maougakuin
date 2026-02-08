@@ -10,11 +10,12 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Save, RotateCcw, Eye, Wand2, Loader, Users } from 'lucide-react';
+import { Sparkles, Save, RotateCcw, Eye, Wand2, Loader, Users, Zap } from 'lucide-react';
 import { useGameState } from '@/hooks/useGameState';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 import { useLocation } from 'wouter';
+import CharacterCreationDialog from '@/components/CharacterCreationDialog';
 
 export default function Home() {
   const [, navigate] = useLocation();
@@ -33,6 +34,7 @@ export default function Home() {
   const [location, setLocation] = useState('魔王学院');
   const [storyHistory, setStoryHistory] = useState<string[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [showCharacterCreation, setShowCharacterCreation] = useState(false);
 
   // tRPCミューテーション
   const generateStoryMutation = trpc.story.generateStory.useMutation();
@@ -168,6 +170,15 @@ export default function Home() {
               <Button
                 variant="outline"
                 size="sm"
+                onClick={() => setShowCharacterCreation(true)}
+                className="border-amber-500/50 hover:bg-amber-500/20"
+              >
+                <Zap className="w-4 h-4 mr-1" />
+                <span className="hidden sm:inline">新規</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => navigate('/multiplayer')}
                 className="border-cyan-500/50 hover:bg-cyan-500/20"
               >
@@ -196,6 +207,11 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      <CharacterCreationDialog
+        isOpen={showCharacterCreation}
+        onOpenChange={setShowCharacterCreation}
+      />
 
       <div className="container py-6">
         <div className="grid lg:grid-cols-[350px_1fr] gap-6">
@@ -227,7 +243,7 @@ export default function Home() {
                 </div>
                 <div>
                   <span className="text-cyan-400 font-semibold">根源:</span>
-                  <span className="ml-2 text-gray-300">创造の力</span>
+                  <span className="ml-2 text-gray-300">創造の力</span>
                 </div>
                 <div>
                   <span className="text-cyan-400 font-semibold">状況:</span>
@@ -298,76 +314,65 @@ export default function Home() {
           <main className="space-y-6">
             <Card className="glass-panel p-6 md:p-8 min-h-[500px] flex flex-col">
               {/* Story Text */}
-              <div className="flex-1 mb-6">
-                {storyText ? (
-                  <div className="prose prose-invert max-w-none fade-in whitespace-pre-wrap text-gray-200 leading-relaxed">
-                    {storyText}
-                  </div>
-                ) : (
-                  <div className="text-center text-gray-400 py-12">
-                    <Sparkles className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                    <p>ストーリーを読み込み中...</p>
-                  </div>
-                )}
+              <div className="prose prose-invert max-w-none flex-1 mb-6">
+                <p className="text-gray-300 leading-relaxed whitespace-pre-wrap">{storyText}</p>
               </div>
 
               {/* Choices */}
-              {choices.length > 0 && !isGenerating && (
-                <div className="space-y-3 mb-6">
-                  <p className="text-sm text-purple-300 font-semibold">次のアクション:</p>
+              {choices.length > 0 && (
+                <div className="mt-8 space-y-4">
                   {choices.map((choice, index) => (
                     <Button
                       key={index}
                       onClick={() => handleChoice(choice.text)}
-                      disabled={isGenerating || gameState.magicPower < 50}
-                      className="w-full justify-start text-left h-auto py-3 px-4 bg-gradient-to-r from-purple-900/80 to-purple-800/80 hover:from-purple-800 hover:to-purple-700 border border-cyan-500/30 hover:border-cyan-400/50 transition-all duration-300 hover:translate-x-2 hover:shadow-lg hover:shadow-purple-500/50"
+                      disabled={isGenerating}
+                      className="w-full justify-start text-left h-auto py-4 px-6 bg-gradient-to-r from-purple-900/80 to-purple-800/80 hover:from-purple-800 hover:to-purple-700 border border-cyan-500/30 hover:border-cyan-400/50 transition-all duration-300 hover:translate-x-2 hover:shadow-lg hover:shadow-purple-500/50"
                     >
-                      <div className="flex-1">
-                        <div className="font-semibold text-cyan-300">{choice.text}</div>
-                        <div className="text-xs text-gray-400 mt-1">{choice.description}</div>
-                      </div>
+                      <span className="flex-1">{choice.text}</span>
                     </Button>
                   ))}
                 </div>
               )}
 
               {/* Custom Action Input */}
-              <div className="space-y-4 p-6 bg-purple-900/30 border border-purple-500/30 rounded-lg">
-                <label className="block text-purple-300 font-semibold">
-                  カスタム行動を入力:
-                </label>
-                <Textarea
-                  value={customAction}
-                  onChange={(e) => setCustomAction(e.target.value)}
-                  placeholder="次の行動を記述してください...
+              {storyHistory.length > 0 && (
+                <div className="mt-8 space-y-4 p-6 bg-purple-900/30 border border-purple-500/30 rounded-lg">
+                  <label className="block text-purple-300 font-semibold">
+                    次の行動を入力:
+                  </label>
+                  <Textarea
+                    value={customAction}
+                    onChange={(e) => setCustomAction(e.target.value)}
+                    placeholder="次の行動を記述してください...
 
 例:
 - 創世の魔眼で周囲を完全に解析する
 - 創万杖ヴァルナガで武器を創造する
-- アノス様を探す
-- 守衛に話しかける
-- 学園内を探索する"
-                  className="min-h-[120px] bg-purple-950/50 border-cyan-500/30 focus:border-cyan-400 text-gray-200 resize-none"
-                  disabled={isGenerating}
-                />
-                <Button
-                  onClick={handleCustomAction}
-                  disabled={isGenerating || !customAction.trim() || gameState.magicPower < 50}
-                  className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold"
-                >
-                  {isGenerating ? (
-                    <>
-                      <Sparkles className="w-4 h-4 mr-2 animate-spin" />
-                      実行中...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 mr-2" />
-                      実行
-                    </>
-                  )}
-                </Button>
-              </div>
+- 魔王学院へ空間転移する
+- 守衛の記憶を読み取る
+- アノス様を探す"
+                    className="min-h-[150px] bg-purple-950/50 border-cyan-500/30 focus:border-cyan-400 text-gray-200 resize-none"
+                    disabled={isGenerating}
+                  />
+                  <Button
+                    onClick={handleCustomAction}
+                    disabled={isGenerating || !customAction.trim()}
+                    className="w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold"
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Sparkles className="w-4 h-4 mr-2 animate-spin" />
+                        実行中...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        実行
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
             </Card>
           </main>
         </div>

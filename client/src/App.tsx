@@ -7,12 +7,14 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Multiplayer from "./pages/Multiplayer";
 import MultiplayerGame from "./pages/MultiplayerGame";
+import SingleplayerGame from "./pages/SingleplayerGame";
 
 function Router() {
   // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
       <Route path={"/"} component={Home} />
+      <Route path={"/singleplayer-game"} component={SingleplayerGame} />
       <Route path={"/multiplayer"} component={Multiplayer} />
       <Route path={"/multiplayer-game/:sessionId"} component={(props: any) => (
         <MultiplayerGame sessionId={parseInt(props.params.sessionId)} userId={1} isHost={true} />
